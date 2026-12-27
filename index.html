@@ -68,6 +68,7 @@ th{font-size:.78rem;font-weight:600;opacity:.6}td:first-child{opacity:.65}td:las
 
 h1,h2,.done h2,.brand span:first-child,.top b,.ring b{font-family:'Instrument Serif',Georgia,serif;font-weight:400;letter-spacing:-.01em}
 h1{font-size:clamp(3rem,14vw,4.6rem);line-height:.95}h1 em{display:block}h2{font-size:1.75rem}.done h2{font-size:2.3rem}.brand span:first-child,.top b{font-size:1.65rem}.ring b{font-size:4.4rem}
+#notes{list-style:none;padding:0;margin:0}#notes li{font-size:.92rem;font-weight:500;letter-spacing:0;padding:9px 0}#notes li b{display:block;font-weight:800}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main>
 <div id="home">
@@ -80,8 +81,9 @@ h1{font-size:clamp(3rem,14vw,4.6rem);line-height:.95}h1 em{display:block}h2{font
 <div id="tool" hidden>
 <div class="card lime top"><button data-go="home" aria-label="Kembali ke Home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button><b>WilTranscode</b></div>
 <div class="card"><label class="drop" id="drop"><span class="dot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 9l6-6 6 6M5 20h14"/></svg></span><b id="fname">Pilih video atau foto</b><span>Ketuk atau seret file ke sini</span><input type="file" id="file" accept="video/*,image/*,.mkv"></label><dl id="info"></dl></div>
+<div class="card" id="anal" hidden><h2>Analisis file</h2><ul id="notes"></ul></div>
 <div class="card blue">
-<span class="label">Tujuan</span><select id="preset"><option value="1080x1920">TikTok / Reels / Story</option><option value="1080x1350">Feed 4:5</option><option value="1080x1080">Feed 1:1</option></select>
+<span class="label">Tujuan</span><select id="preset"><option value="asli">Ukuran asli</option><option value="1080x1920" selected>TikTok / Reels / Story</option><option value="1080x1350">Feed 4:5</option><option value="1080x1080">Feed 1:1</option></select>
 <span class="label">Kalau rasio berbeda</span><select id="fit"><option value="contain">Tampil utuh</option><option value="cover">Penuhi layar</option></select>
 <div id="vopt"><span class="label">Kualitas</span><select id="q"><option value="8">Standar</option><option value="14" selected>Tinggi</option><option value="20">Maksimal</option></select>
 <span class="label">Frame rate maksimal</span><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></div>
@@ -114,7 +116,7 @@ const say=t=>$('msg').textContent=t;
 let M,file,result,fps=0,url,busy=false,name='wiltranscode.mp4';
 let job=null,stop=false;
 let t0=0;function progress(p){if(!p){t0=Date.now();$('eta').textContent='Jangan tutup halaman ini.'}else if(p>.05){const s=Math.ceil((Date.now()-t0)/p*(1-p)/1000);$('eta').textContent=`Sekitar ${s>90?Math.ceil(s/60)+' menit':s+' detik'} lagi. Jangan tutup halaman ini.`}$('pct').textContent=Math.round(p*100)+'%';$('arc').style.strokeDashoffset=100-p*100}
-for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>{$('home').hidden=b.dataset.go!=='home';$('tool').hidden=b.dataset.go!=='tool';scrollTo(0,0)};
+for(const b of document.querySelectorAll('[data-go]'))b.onclick=()=>{$('home').hidden=b.dataset.go!=='home';$('tool').hidden=b.dataset.go!=='tool';scrollTo(0,0);if(b.dataset.go==='tool')lib().catch(()=>{})};
 for(const sel of document.querySelectorAll('select')){
   const box=Object.assign(document.createElement('div'),{className:'chips'});
   for(const o of sel.options){
@@ -124,6 +126,7 @@ for(const sel of document.querySelectorAll('select')){
     box.append(c);
   }
   sel.after(box);
+  box.addEventListener('click',()=>{if(meta&&file)analyze()});
 }
 for(const t of ['dragenter','dragover','dragleave','drop'])$('drop').addEventListener(t,e=>{
   e.preventDefault();$('drop').classList.toggle('over',t==='dragenter'||t==='dragover');
@@ -144,7 +147,7 @@ async function photoInfo(blob,dl){
   dl.replaceChildren();rows(dl,{Resolusi:`${w} × ${h}`,Format:blob.type.split('/')[1].toUpperCase(),Ukuran:(blob.size/1048576).toFixed(2)+' MB'});
 }
 async function processPhoto(){
-  const [w,h]=$('preset').value.split('x').map(Number);
+  const [w,h]=target();
   const b=await createImageBitmap(file);
   const s=($('fit').value==='cover'?Math.max:Math.min)(w/b.width,h/b.height);
   const draw=x=>{x.fillStyle='#000';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(b,(w-b.width*s)/2,(h-b.height*s)/2,b.width*s,b.height*s)};
@@ -169,6 +172,27 @@ function checks(list){
   $('fileout').textContent=name;
 }
 function show(img){$('pimg').hidden=!img;$('preview').hidden=img}
+let meta=null;
+const even=n=>n-n%2;
+function target(){const t=$('preset').value;return t==='asli'?[even(meta.w),even(meta.h)]:t.split('x').map(Number)}
+function canCopy(){
+  if(SERVER_URL||!meta||isImg(file)||!['avc','hevc'].includes(meta.codec)||Number($('sharp').value)||meta.fps>Number($('fps').value)+0.5)return false;
+  const [w,h]=target();return w===even(meta.w)&&h===even(meta.h);
+}
+function pick(id,value){const sel=$(id),i=[...sel.options].findIndex(o=>o.value===value);sel.nextElementSibling.children[i].click()}
+function analyze(){
+  $('anal').hidden=!meta;if(!meta)return;
+  const img=isImg(file),short=Math.min(meta.w,meta.h),[w,h]=target();
+  const kelas=short>=2160?'4K':short>=1440?'2K':short>=1080?'Full HD':short>=720?'HD':'di bawah HD';
+  const list=[['Resolusi: '+kelas,`${meta.w} × ${meta.h}. `+(short>1080?'Lebih tinggi dari 1080p, pilih Ukuran asli agar tidak diturunkan.':short<1080?'Diperbesar pun tidak menambah detail baru.':'Sudah pas untuk TikTok dan Reels.')]];
+  if(Math.min(w,h)<short)list.push(['Perhatian',`Pilihan sekarang menurunkan resolusi ke ${w} × ${h}.`]);
+  if(!img){
+    list.push(['Gerakan',`${meta.fps.toFixed(0)} FPS, codec ${meta.codec??'tidak dikenal'}, ${(meta.rate/1e6).toFixed(1)} Mbps.`]);
+    if(meta.hdr)list.push(['Video HDR',canCopy()?'Disalin apa adanya. Tampilan di TikTok bisa berbeda dari editan.':'Encode ulang di browser bisa mengubah warna. Coba Ukuran asli tanpa penajaman.']);
+    list.push(['Proses',canCopy()?'Mode cepat: disalin tanpa encode ulang, gambar tidak berubah. Pilihan Kualitas tidak dipakai.':'Encode ulang: lebih lama, tergantung durasi dan HP Anda.']);
+  }
+  $('notes').replaceChildren(...list.map(([t,d])=>{const li=document.createElement('li');li.append(Object.assign(document.createElement('b'),{textContent:t}),d);return li}));
+}
 async function api(path,opt){
   const r=await fetch(SERVER_URL+path,opt);
   if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||'Server error '+r.status);
@@ -176,7 +200,7 @@ async function api(path,opt){
 }
 async function serverProcess(){
   const fd=new FormData();
-  for(const [k,v] of Object.entries({file,size:$('preset').value,fit:$('fit').value,fps:$('fps').value,smooth:$('smooth').value,mbps:$('q').value,sharp:$('sharp').value}))fd.append(k,v);
+  for(const [k,v] of Object.entries({file,size:target().join('x'),fit:$('fit').value,fps:$('fps').value,smooth:$('smooth').value,mbps:$('q').value,sharp:$('sharp').value}))fd.append(k,v);
   jobId=await new Promise((ok,no)=>{
     xhr=new XMLHttpRequest();xhr.open('POST',SERVER_URL+'/jobs');xhr.responseType='json';
     xhr.upload.onprogress=e=>progress(e.loaded/e.total*0.2);
@@ -213,13 +237,15 @@ async function inspect(blob,dl){
   const info={Resolusi:`${await v.getDisplayWidth()} × ${await v.getDisplayHeight()}`,FPS:s.averagePacketRate.toFixed(1),Bitrate:(s.averageBitrate/1e6).toFixed(1)+' Mbps',Codec:await v.getCodec()??'tidak dikenal',Durasi:dur.toFixed(1)+' detik',Ukuran:(blob.size/1048576).toFixed(1)+' MB'};
   dl.replaceChildren();rows(dl,info);
   const w=await v.getDisplayWidth(),h=await v.getDisplayHeight();
-  return {fps:s.averagePacketRate,w,h};
+  return {fps:s.averagePacketRate,w,h,codec:await v.getCodec(),hdr:await v.hasHighDynamicRange(),rate:s.averageBitrate};
 }
 $('file').onchange=async()=>{
   file=$('file').files[0];$('fname').textContent=file?file.name:'Pilih video atau foto';$('go').disabled=true;$('out').hidden=true;$('info').replaceChildren();
-  if(!file){$('go').disabled=true;say('');return}
+  if(!file){meta=null;$('anal').hidden=true;$('go').disabled=true;say('');return}
   const img=isImg(file);$('vopt').hidden=img;say('Membaca file…');
-  try{if(img)await photoInfo(file,$('info'));else fps=(await inspect(file,$('info'))).fps;rows($('info'),{'Nama file':file.name});$('go').disabled=false;say('')}
+  meta=null;analyze();say('Menganalisis file…');
+  try{if(img){await photoInfo(file,$('info'));const b=await createImageBitmap(file);meta={w:b.width,h:b.height};b.close()}else{meta=await inspect(file,$('info'));fps=meta.fps}rows($('info'),{'Nama file':file.name});
+  pick('fps',!img&&fps>30.5?'60':'30');pick('preset',Math.min(meta.w,meta.h)>1080?'asli':'1080x1920');analyze();$('go').disabled=false;say('')}
   catch(e){say(img?'Foto ini tidak bisa dibaca browser. Coba JPG atau PNG.':'Gagal membaca video: '+e.message)}
 };
 function sharpener(k){
@@ -264,15 +290,16 @@ $('go').onclick=async()=>{
       say('Selesai.');
     }else{
     const m=await lib();
-    const [width,height]=$('preset').value.split('x').map(Number);
+    const [width,height]=target(),copy=canCopy();
     const input=new m.Input({source:new m.BlobSource(file),formats:m.ALL_FORMATS});
     const output=new m.Output({format:new m.Mp4OutputFormat({fastStart:'in-memory'}),target:new m.BufferTarget()});
     const max=Number($('fps').value);
-    const video={width,height,fit:$('fit').value,codec:'avc',bitrate:Number($('q').value)*1e6,forceTranscode:true,keyFrameInterval:2,allowTransformationMetadata:false};
+    const rate=Math.min(60e6,Math.max(Number($('q').value)*1e6*Math.max(1,width*height/2073600),meta.rate));
+    const video={width,height,fit:$('fit').value,codec:'avc',bitrate:rate,forceTranscode:true,keyFrameInterval:2,allowTransformationMetadata:false};
     if(fps>max+0.5)video.frameRate=max;
     const k=Number($('sharp').value);
     if(k)video.process=sharpener(k);
-    const c=await m.Conversion.init({input,output,video,audio:await m.canEncodeAudio('aac')?{codec:'aac'}:{}});
+    const c=await m.Conversion.init({input,output,video:copy?{}:video,audio:await m.canEncodeAudio('aac')?{codec:'aac'}:{}});
     if(!c.isValid||c.discardedTracks.some(d=>d.track.type==='video'))throw new Error('Perangkat ini tidak bisa mengolah video tersebut.');
     job=c;if(stop)throw new Error('dibatalkan');
     const lostAudio=c.discardedTracks.some(d=>d.track.type==='audio');
@@ -286,7 +313,7 @@ $('go').onclick=async()=>{
     const p=Math.min(r.w,r.h),f=Math.round(r.fps);
     name=`${file.name.replace(/\.[^.]+$/,'')}_${p}p${f}.mp4`;
     rows($('outinfo'),{'Nama file':name});
-    const want=Number($('fps').value),list=[[true,`${p}p (${r.w} × ${r.h})`],[true,`${f} FPS`],[true,'Format MP4 (H.264)']];
+    const want=Number($('fps').value),list=[[true,`${p}p (${r.w} × ${r.h})`],[true,`${f} FPS`],[true,copy?'Tanpa encode ulang':'Format MP4 (H.264)']];
     if(want>f+1)list.push([false,`Video asli hanya ${f} FPS, jadi tidak bisa menjadi ${want} FPS`]);
     if(lostAudio)list.push([false,'Tanpa suara: audio tidak bisa diproses di browser ini']);
     checks(list);
