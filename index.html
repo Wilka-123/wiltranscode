@@ -69,6 +69,12 @@ th{font-size:.78rem;font-weight:600;opacity:.6}td:first-child{opacity:.65}td:las
 h1,h2,.done h2,.brand span:first-child,.top b,.ring b{font-family:'Instrument Serif',Georgia,serif;font-weight:400;letter-spacing:-.01em}
 h1{font-size:clamp(3rem,14vw,4.6rem);line-height:.95}h1 em{display:block}h2{font-size:1.75rem}.done h2{font-size:2.3rem}.brand span:first-child,.top b{font-size:1.65rem}.ring b{font-size:4.4rem}
 #notes{list-style:none;padding:0;margin:0}#notes li{font-size:.92rem;font-weight:500;letter-spacing:0;padding:9px 0}#notes li b{display:block;font-weight:800}
+.ba{--x:50%;position:relative;display:grid;margin-top:12px;border-radius:18px;overflow:hidden;background:var(--ink)}
+.ba img{grid-area:1/1;width:100%;height:auto;max-height:none;margin:0;border-radius:0}.ba #pimg{clip-path:inset(0 0 0 var(--x))}
+.ba i{position:absolute;top:0;bottom:0;left:var(--x);width:3px;margin-left:-1.5px;background:#fff;pointer-events:none}
+.ba i::after{content:"‹ ›";position:absolute;top:50%;left:50%;translate:-50% -50%;width:40px;height:40px;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;font:800 18px system-ui;white-space:nowrap}
+.ba span{position:absolute;top:10px;left:10px;background:#0f2130cc;color:#fff;font-size:.75rem;padding:4px 10px;border-radius:99px;pointer-events:none}.ba span+span{left:auto;right:10px}
+.ba input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body><main>
 <div id="home">
@@ -83,8 +89,10 @@ h1{font-size:clamp(3rem,14vw,4.6rem);line-height:.95}h1 em{display:block}h2{font
 <div class="card"><label class="drop" id="drop"><span class="dot"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 9l6-6 6 6M5 20h14"/></svg></span><b id="fname">Pilih video atau foto</b><span>Ketuk atau seret file ke sini</span><input type="file" id="file" accept="video/*,image/*,.mkv"></label><dl id="info"></dl></div>
 <div class="card" id="anal" hidden><h2>Analisis file</h2><ul id="notes"></ul></div>
 <div class="card blue">
-<span class="label">Tujuan</span><select id="preset"><option value="asli">Ukuran asli</option><option value="1080x1920" selected>TikTok / Reels / Story</option><option value="1080x1350">Feed 4:5</option><option value="1080x1080">Feed 1:1</option></select>
+<div id="popt" hidden><span class="label">Mode foto</span><select id="mode"><option value="biasa" selected>Biasa</option><option value="ai">HD AI 2×</option></select></div>
+<div id="geo"><span class="label">Tujuan</span><select id="preset"><option value="asli">Ukuran asli</option><option value="1080x1920" selected>TikTok / Reels / Story</option><option value="1080x1350">Feed 4:5</option><option value="1080x1080">Feed 1:1</option></select>
 <span class="label">Kalau rasio berbeda</span><select id="fit"><option value="contain">Tampil utuh</option><option value="cover">Penuhi layar</option></select>
+</div>
 <div id="vopt"><span class="label">Kualitas</span><select id="q"><option value="8">Standar</option><option value="14" selected>Tinggi</option><option value="20">Maksimal</option></select>
 <span class="label">Frame rate maksimal</span><select id="fps"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></div>
 <div id="smoothopt" hidden><span class="label">Gerakan (untuk 60 FPS)</span><select id="smooth"><option value="false" selected>Asli</option><option value="true">Dihaluskan</option></select></div>
@@ -93,7 +101,7 @@ h1{font-size:clamp(3rem,14vw,4.6rem);line-height:.95}h1 em{display:block}h2{font
 <div class="card res" id="out" hidden>
 <div class="done"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-17"/></svg><h2>Selesai diproses</h2><p id="fileout"></p></div>
 <ul id="desc"></ul>
-<video id="preview" controls playsinline></video><img id="pimg" alt="Hasil foto" hidden>
+<video id="preview" controls playsinline></video><div class="ba" id="ba" hidden><img id="bimg" alt="Sebelum"><img id="pimg" alt="Sesudah"><i></i><span>Sebelum</span><span>Sesudah</span><input type="range" id="slide" min="0" max="100" value="50" aria-label="Geser untuk membandingkan sebelum dan sesudah"></div>
 <table><thead><tr><th>Detail</th><th>Asli</th><th>Hasil</th></tr></thead><tbody id="cmp"></tbody></table>
 <dl id="outinfo" hidden></dl>
 <button class="main" id="save">Unduh file<span><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg></span></button>
@@ -133,7 +141,9 @@ for(const t of ['dragenter','dragover','dragleave','drop'])$('drop').addEventLis
   if(t==='drop'&&!busy&&e.dataTransfer.files.length){$('file').files=e.dataTransfer.files;$('file').onchange()}
 });
 $('again').onclick=()=>{$('file').value='';$('file').onchange();scrollTo({top:0,behavior:'smooth'})};
-$('cancel').onclick=()=>{stop=true;job?.cancel();xhr?.abort()};
+$('slide').oninput=()=>$('ba').style.setProperty('--x',$('slide').value+'%');
+$('mode').nextElementSibling.addEventListener('click',()=>{$('geo').hidden=$('mode').value==='ai';analyze()});
+$('cancel').onclick=()=>{stop=true;aborter?.abort();job?.cancel();xhr?.abort()};
 if(SERVER_URL){
   $('privacy').textContent='Video diunggah ke server untuk diproses, lalu dihapus otomatis. Foto tetap diproses di perangkat Anda.';
   $('smoothopt').hidden=false;
@@ -147,20 +157,35 @@ async function photoInfo(blob,dl){
   dl.replaceChildren();rows(dl,{Resolusi:`${w} × ${h}`,Format:blob.type.split('/')[1].toUpperCase(),Ukuran:(blob.size/1048576).toFixed(2)+' MB'});
 }
 async function processPhoto(){
-  const [w,h]=target();
-  const b=await createImageBitmap(file);
-  const s=($('fit').value==='cover'?Math.max:Math.min)(w/b.width,h/b.height);
-  const draw=x=>{x.fillStyle='#000';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(b,(w-b.width*s)/2,(h-b.height*s)/2,b.width*s,b.height*s)};
-  const k=Number($('sharp').value);let c;
-  if(k)c=sharpener(k)({displayWidth:w,displayHeight:h,draw});
-  else{c=new OffscreenCanvas(w,h);draw(c.getContext('2d'))}
-  result=await c.convertToBlob({type:'image/jpeg',quality:0.95});b.close();
-  if(url)URL.revokeObjectURL(url);
+  const bm=await createImageBitmap(file);
+  const notes=[];let ai=$('mode').value==='ai',w,h,before,after;
+  const k=Number($('sharp').value);
+  if(ai&&bm.width*bm.height>AI_MAX){ai=false;notes.push(`Foto ${bm.width} × ${bm.height} terlalu besar untuk AI di HP (maksimal sekitar 1,5 megapiksel). Dipakai penajaman biasa.`)}
+  if(ai){
+    const src=document.createElement('canvas');src.width=bm.width;src.height=bm.height;
+    const x=src.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,bm.width,bm.height);x.drawImage(bm,0,0);
+    try{after=await enhance(src);before=src;w=after.width;h=after.height}
+    catch(e){if(stop)throw e;console.error(e);ai=false;notes.push('AI tidak bisa dijalankan di perangkat atau tampilan ini. Dipakai penajaman biasa.')}
+  }
+  if(!ai){
+    const fallback=$('mode').value==='ai';
+    [w,h]=fallback?[bm.width,bm.height]:target();
+    const s=($('fit').value==='cover'?Math.max:Math.min)(w/bm.width,h/bm.height);
+    const draw=x=>{x.fillStyle='#000';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(bm,(w-bm.width*s)/2,(h-bm.height*s)/2,bm.width*s,bm.height*s)};
+    before=new OffscreenCanvas(w,h);draw(before.getContext('2d'));
+    const amount=fallback?k||0.35:k;
+    after=amount?sharpener(amount)({displayWidth:w,displayHeight:h,draw}):before;
+  }
+  result=await jpg(after);
+  const old=await jpg(before);bm.close();
+  if(url)URL.revokeObjectURL(url);if(burl)URL.revokeObjectURL(burl);
   $('pimg').src=url=URL.createObjectURL(result);
+  $('bimg').src=burl=URL.createObjectURL(old);
+  $('slide').value=50;$('ba').style.setProperty('--x','50%');
   await photoInfo(result,$('outinfo'));
-  name=`${file.name.replace(/\.[^.]+$/,'')}_${w}x${h}.jpg`;
+  name=`${file.name.replace(/\.[^.]+$/,'')}_${ai?'HD_':''}${w}x${h}.jpg`;
   rows($('outinfo'),{'Nama file':name});
-  checks([[true,`Resolusi ${w} × ${h}`],[true,'Format JPG']]);
+  checks([[true,`Resolusi ${w} × ${h}`],...(ai?[[true,'Diperbesar AI 2×']]:[]),[true,'Format JPG'],...notes.map(n=>[false,n])]);
   $('out').hidden=false;
 }
 function checks(list){
@@ -171,7 +196,31 @@ function checks(list){
     const tr=document.createElement('tr');tr.append(...[k,a.get(k)??'-',b.get(k)].map(x=>Object.assign(document.createElement('td'),{textContent:x})));return tr}));
   $('fileout').textContent=name;
 }
-function show(img){$('pimg').hidden=!img;$('preview').hidden=img}
+function show(img){$('ba').hidden=!img;$('preview').hidden=img}
+const CDN='https://cdn.jsdelivr.net/npm/';
+const AI_MAX=1.5e6;
+let upscaler,burl,aborter;
+function script(src){return new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no(new Error('Model AI tidak bisa dimuat. Periksa internet.'))};document.head.append(e)})}
+async function loadAI(){
+  if(upscaler)return upscaler;
+  if(!window.tf)await script(CDN+'@tensorflow/tfjs@4.11.0/dist/tf.min.js');
+  if(!window.Upscaler)await script(CDN+'upscaler@1.0.0/dist/browser/umd/upscaler.min.js');
+  if(!window.ESRGANMedium2x)await script(CDN+'@upscalerjs/esrgan-medium@1.0.0/dist/umd/models/esrgan-medium/src/x2/index.min.js');
+  const u=new window.Upscaler({model:{...window.ESRGANMedium2x,path:CDN+'@upscalerjs/esrgan-medium@1.0.0/models/x2/model.json'}});
+  await u.getModel();
+  return upscaler=u;
+}
+async function enhance(src){
+  const u=await loadAI();
+  aborter=new AbortController();
+  const t=await u.upscale(src,{output:'tensor',patchSize:64,padding:6,awaitNextFrame:true,signal:aborter.signal,progress:p=>progress(p*0.99)});
+  const px=window.tf.tidy(()=>t.clipByValue(0,255).round().toInt());
+  const c=document.createElement('canvas');
+  await window.tf.browser.toPixels(px,c);
+  t.dispose();px.dispose();
+  return c;
+}
+const jpg=c=>new Promise((ok,no)=>{if(c.convertToBlob)c.convertToBlob({type:'image/jpeg',quality:0.95}).then(ok,no);else c.toBlob(b=>b?ok(b):no(new Error('Gagal menyimpan foto.')),'image/jpeg',0.95)});
 let meta=null;
 const even=n=>n-n%2;
 function target(){const t=$('preset').value;return t==='asli'?[even(meta.w),even(meta.h)]:t.split('x').map(Number)}
@@ -186,6 +235,7 @@ function analyze(){
   const kelas=short>=2160?'4K':short>=1440?'2K':short>=1080?'Full HD':short>=720?'HD':'di bawah HD';
   const list=[['Resolusi: '+kelas,`${meta.w} × ${meta.h}. `+(short>1080?'Lebih tinggi dari 1080p, pilih Ukuran asli agar tidak diturunkan.':short<1080?'Diperbesar pun tidak menambah detail baru.':'Sudah pas untuk TikTok dan Reels.')]];
   if(Math.min(w,h)<short)list.push(['Perhatian',`Pilihan sekarang menurunkan resolusi ke ${w} × ${h}.`]);
+  if(img&&$('mode').value==='ai')list.push(['HD AI',meta.w*meta.h>AI_MAX?'Foto ini terlalu besar untuk AI di HP, jadi hanya dipertajam.':`Diperbesar menjadi ${meta.w*2} × ${meta.h*2}. Pertama kali perlu mengunduh model, lalu bisa memakan waktu.`]);
   if(!img){
     list.push(['Gerakan',`${meta.fps.toFixed(0)} FPS, codec ${meta.codec??'tidak dikenal'}, ${(meta.rate/1e6).toFixed(1)} Mbps.`]);
     if(meta.hdr)list.push(['Video HDR',canCopy()?'Disalin apa adanya. Tampilan di TikTok bisa berbeda dari editan.':'Encode ulang di browser bisa mengubah warna. Coba Ukuran asli tanpa penajaman.']);
@@ -242,7 +292,7 @@ async function inspect(blob,dl){
 $('file').onchange=async()=>{
   file=$('file').files[0];$('fname').textContent=file?file.name:'Pilih video atau foto';$('go').disabled=true;$('out').hidden=true;$('info').replaceChildren();
   if(!file){meta=null;$('anal').hidden=true;$('go').disabled=true;say('');return}
-  const img=isImg(file);$('vopt').hidden=img;say('Membaca file…');
+  const img=isImg(file);$('vopt').hidden=img;$('popt').hidden=!img;$('geo').hidden=img&&$('mode').value==='ai';say('Membaca file…');
   meta=null;analyze();say('Menganalisis file…');
   try{if(img){await photoInfo(file,$('info'));const b=await createImageBitmap(file);meta={w:b.width,h:b.height};b.close()}else{meta=await inspect(file,$('info'));fps=meta.fps}rows($('info'),{'Nama file':file.name});
   pick('fps',!img&&fps>30.5?'60':'30');pick('preset',Math.min(meta.w,meta.h)>1080?'asli':'1080x1920');analyze();$('go').disabled=false;say('')}
